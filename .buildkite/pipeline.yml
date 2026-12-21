@@ -57,3 +57,28 @@ steps:
       paths:
         - "backend/.uv_cache"
       key: "uv-{{ checksum 'backend/uv.lock' }}"
+
+  - label: ":pytest: Backend tests (pytest + Postgres)"
+    key: "backend-tests"
+    command: |
+      cd backend
+      cp -f .env.example .env
+      sed -i 's/^POSTGRES_SERVER=.*/POSTGRES_SERVER=db/' .env
+      NET="flashnotes-net-$$BUILDKITE_JOB_ID"
+      DB="flashnotes-db-$$BUILDKITE_JOB_ID"
+      cleanup() { docker rm -f "$$DB" >/dev/null 2>&1 || true; docker network rm "$$NET" >/dev/null 2>&1 || true; }
+      trap cleanup EXIT
+      docker network create "$$NET"
+      docker run -d --name "$$DB" --network "$$NET" --network-alias db --env-file .env postgres:latest
+      docker run --rm --network "$$NET" \
+        -e UV_CACHE_DIR=/app/.uv_cache -e PYTHONPATH=/app \
+        -v "$$PWD":/app -w /app \
+        ghcr.io/astral-sh/uv:python3.12-bookworm \
+        bash -lc "uv run bash prestart.sh && uv run bash tests-start.sh 'Coverage for $$BUILDKITE_COMMIT'"
+    agents:
+      queue: "linux-medium"
+    timeout_in_minutes: 25
+    cache:
+      paths:
+        - "backend/.uv_cache"
+      key: "uv-{{ checksum 'backend/uv.lock' }}"
