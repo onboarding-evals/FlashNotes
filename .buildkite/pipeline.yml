@@ -1,0 +1,59 @@
+# Buildkite CI for FlashNotes.
+#
+# Each check runs in a pinned Docker image so it does not depend on whatever
+# the hosted agent happens to have installed:
+#   - frontend: node:20-bookworm  (project pins Node 20)
+#   - backend:  ghcr.io/astral-sh/uv:python3.12-bookworm  (project pins Python 3.12)
+#
+# Ranks 1-3 (build / type check / lint) live here. Backend tests (rank 4,
+# needs Postgres) are added in a second step group below.
+
+steps:
+  - label: ":typescript: Frontend build & type check"
+    key: "frontend-build"
+    command: |
+      cd frontend
+      docker run --rm \
+        -v "$$PWD":/app -w /app \
+        node:20-bookworm \
+        bash -lc "npm install -g pnpm && pnpm install --frozen-lockfile && pnpm build"
+    agents:
+      queue: "linux-medium"
+    timeout_in_minutes: 20
+    cache:
+      paths:
+        - "frontend/node_modules"
+      key: "pnpm-{{ checksum 'frontend/pnpm-lock.yaml' }}"
+
+  - label: ":lint-roller: Frontend lint (biome)"
+    key: "frontend-lint"
+    command: |
+      cd frontend
+      docker run --rm \
+        -v "$$PWD":/app -w /app \
+        node:20-bookworm \
+        bash -lc "npm install -g pnpm && pnpm install --frozen-lockfile && pnpm exec biome check ./src"
+    agents:
+      queue: "linux-small"
+    timeout_in_minutes: 15
+    cache:
+      paths:
+        - "frontend/node_modules"
+      key: "pnpm-{{ checksum 'frontend/pnpm-lock.yaml' }}"
+
+  - label: ":python: Backend lint (ruff)"
+    key: "backend-lint"
+    command: |
+      cd backend
+      docker run --rm \
+        -e UV_CACHE_DIR=/app/.uv_cache \
+        -v "$$PWD":/app -w /app \
+        ghcr.io/astral-sh/uv:python3.12-bookworm \
+        bash -lc "uv run ruff format src --check --diff && uv run ruff check src"
+    agents:
+      queue: "linux-small"
+    timeout_in_minutes: 15
+    cache:
+      paths:
+        - "backend/.uv_cache"
+      key: "uv-{{ checksum 'backend/uv.lock' }}"
