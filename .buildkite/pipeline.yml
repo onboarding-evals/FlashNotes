@@ -16,7 +16,7 @@ steps:
       docker run --rm \
         -v "$$PWD":/app -w /app \
         node:20-bookworm \
-        bash -lc "npm install -g pnpm && pnpm install --frozen-lockfile && pnpm build"
+        bash -lc "npm install -g pnpm@9 && pnpm install --frozen-lockfile && pnpm build"
     agents:
       queue: "linux-medium"
     timeout_in_minutes: 20
@@ -32,7 +32,7 @@ steps:
       docker run --rm \
         -v "$$PWD":/app -w /app \
         node:20-bookworm \
-        bash -lc "npm install -g pnpm && pnpm install --frozen-lockfile && pnpm exec biome check ./src"
+        bash -lc "npm install -g pnpm@9 && pnpm install --frozen-lockfile && pnpm exec biome check ./src"
     agents:
       queue: "linux-small"
     timeout_in_minutes: 15
