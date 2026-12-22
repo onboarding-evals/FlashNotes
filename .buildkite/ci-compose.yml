@@ -1,0 +1,53 @@
+# Docker Compose definitions used only by Buildkite CI steps.
+# Relative volume paths are resolved against this file's directory (.buildkite),
+# so `..` is the repository root.
+services:
+  # Postgres database for the backend test suite. Mirrors backend/docker-compose.test.yml.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: changethis
+      POSTGRES_DB: app
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+
+  # Python/uv runner for backend lint and tests. Mirrors the project's GitHub
+  # Actions backend jobs (uv + Python 3.12). All values below are the dummy,
+  # non-secret defaults taken from backend/.env.example; no real credentials.
+  backend:
+    image: ghcr.io/astral-sh/uv:python3.12-bookworm
+    working_dir: /app/backend
+    volumes:
+      - ..:/app
+    environment:
+      ENVIRONMENT: local
+      PROJECT_NAME: FlashNotes
+      SECRET_KEY: fake-key
+      FIRST_SUPERUSER: admin@example.com
+      FIRST_SUPERUSER_PASSWORD: changethis
+      USERS_OPEN_REGISTRATION: "True"
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: changethis
+      AI_MODEL: dummy_model
+      AI_API_KEY: dummy_api_key
+      AI_MAX_USAGE_QUOTA: "30"
+      AI_QUOTA_TIME_RANGE_DAYS: "30"
+      UV_CACHE_DIR: /app/.uv-cache
+
+  # Node runner for frontend lint and build. Mirrors the project's GitHub
+  # Actions frontend job (Node 20 + pnpm).
+  frontend:
+    image: node:20-bookworm
+    working_dir: /app/frontend
+    volumes:
+      - ..:/app
+    environment:
+      CI: "true"
+      npm_config_cache: /app/.npm-cache

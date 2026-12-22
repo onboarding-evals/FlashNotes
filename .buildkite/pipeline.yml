@@ -1,0 +1,25 @@
+# Buildkite CI for FlashNotes.
+# Reproduces the checks the project runs on pull requests (backend lint,
+# frontend lint, backend tests) plus the documented frontend build / type check.
+# Every step runs inside Docker on a Buildkite hosted Linux agent, so no tooling
+# needs to be preinstalled on the agent. No step uses soft_fail: any failure
+# fails the build.
+agents:
+  queue: linux-large
+
+steps:
+  - label: ":ruff: Backend Lint"
+    key: backend-lint
+    command: .buildkite/steps/backend-lint.sh
+
+  - label: ":biome: Frontend Lint"
+    key: frontend-lint
+    command: .buildkite/steps/frontend-lint.sh
+
+  - label: ":typescript: Frontend Build & Type Check"
+    key: frontend-build
+    command: .buildkite/steps/frontend-build.sh
+
+  - label: ":postgres: Backend Tests"
+    key: backend-tests
+    command: .buildkite/steps/backend-tests.sh
