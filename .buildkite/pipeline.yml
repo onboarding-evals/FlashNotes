@@ -53,7 +53,8 @@ steps:
       queue: "linux-medium"
     command: |
       set -euo pipefail
-      npm install -g pnpm
+      # pnpm 9 matches the committed pnpm-lock.yaml (lockfileVersion 9.0).
+      npm install -g pnpm@9
       cd frontend
       echo "+++ pnpm install"
       pnpm install --frozen-lockfile
@@ -66,7 +67,8 @@ steps:
       queue: "linux-medium"
     command: |
       set -euo pipefail
-      npm install -g pnpm
+      # pnpm 9 matches the committed pnpm-lock.yaml (lockfileVersion 9.0).
+      npm install -g pnpm@9
       cd frontend
       echo "+++ pnpm install"
       pnpm install --frozen-lockfile
