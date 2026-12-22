@@ -1,0 +1,74 @@
+# Buildkite CI for FlashNotes
+#
+# Mirrors the checks the project runs on pull requests (.github/workflows):
+#   - backend lint   : ruff format --check + ruff check   (lint_backend.yml)
+#   - backend tests  : pytest against a Postgres DB        (test_backend.yml)
+#   - frontend lint  : biome check                         (lint_frontend.yml)
+# Plus the frontend build + type check documented in frontend/package.json
+# ("build": tsc + vite build), which the GitHub workflows don't currently run.
+#
+# All steps run on Buildkite hosted Linux agents and need no secrets:
+# the backend uses the dummy values in backend/.env.example (same as GitHub CI).
+
+steps:
+  - key: "backend-lint"
+    label: ":python: backend lint (ruff)"
+    agents:
+      queue: "linux-medium"
+    command: |
+      set -euo pipefail
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      export PATH="$$HOME/.local/bin:$$PATH"
+      cd backend
+      export UV_PYTHON=3.12
+      echo "+++ ruff format --check"
+      uv run ruff format src --check --diff
+      echo "+++ ruff check"
+      uv run ruff check src
+
+  - key: "backend-test"
+    label: ":python: backend tests (pytest)"
+    agents:
+      queue: "linux-large"
+    command: |
+      set -euo pipefail
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      export PATH="$$HOME/.local/bin:$$PATH"
+      cd backend
+      export UV_PYTHON=3.12
+      cp .env.example .env
+      echo "+++ start postgres"
+      docker compose -f docker-compose.test.yml down -v --remove-orphans || true
+      docker compose -f docker-compose.test.yml up -d db
+      echo "+++ migrate + seed (prestart)"
+      uv run bash prestart.sh
+      echo "+++ run tests with coverage"
+      uv run bash tests-start.sh "Coverage for $$BUILDKITE_COMMIT"
+      echo "+++ stop postgres"
+      docker compose -f docker-compose.test.yml down -v --remove-orphans
+
+  - key: "frontend-lint"
+    label: ":biome: frontend lint (biome)"
+    agents:
+      queue: "linux-medium"
+    command: |
+      set -euo pipefail
+      npm install -g pnpm
+      cd frontend
+      echo "+++ pnpm install"
+      pnpm install --frozen-lockfile
+      echo "+++ biome check"
+      pnpm lint
+
+  - key: "frontend-build"
+    label: ":vite: frontend build + type check (tsc + vite)"
+    agents:
+      queue: "linux-medium"
+    command: |
+      set -euo pipefail
+      npm install -g pnpm
+      cd frontend
+      echo "+++ pnpm install"
+      pnpm install --frozen-lockfile
+      echo "+++ tsc type check + vite build"
+      pnpm build
