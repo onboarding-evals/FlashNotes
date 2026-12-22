@@ -4,7 +4,9 @@
 # the TypeScript type check and the production bundle.
 set -euo pipefail
 
-npm install -g pnpm
+# Pin pnpm to v9, matching the committed pnpm-lock.yaml (lockfileVersion 9.0);
+# pnpm 9 runs dependency build scripts automatically (esbuild/swc need this).
+npm install -g pnpm@9
 pnpm --version
 
 cd frontend
