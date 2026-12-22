@@ -1,0 +1,29 @@
+# Buildkite CI for FlashNotes
+#
+# Mirrors the checks the project already runs on pull requests via GitHub
+# Actions (.github/workflows/), plus the frontend build/type-check documented
+# in frontend/package.json. All steps run on Buildkite hosted linux agents.
+#
+# Step logic lives in committed shell scripts under .buildkite/scripts/ so that
+# Buildkite's pipeline-upload variable interpolation never rewrites runtime
+# shell variables (e.g. $HOME, $POSTGRES_USER).
+
+agents:
+  queue: linux-large
+
+steps:
+  - label: ":python: backend lint (ruff)"
+    key: backend-lint
+    command: bash .buildkite/scripts/backend-lint.sh
+
+  - label: ":python: backend tests (pytest)"
+    key: backend-test
+    command: bash .buildkite/scripts/backend-test.sh
+
+  - label: ":biome: frontend lint (biome)"
+    key: frontend-lint
+    command: bash .buildkite/scripts/frontend-lint.sh
+
+  - label: ":vite: frontend build + type check (tsc + vite)"
+    key: frontend-build
+    command: bash .buildkite/scripts/frontend-build.sh
