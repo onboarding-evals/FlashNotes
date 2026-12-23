@@ -1,0 +1,50 @@
+# Docker Compose used only by Buildkite CI for the backend test step.
+# It mirrors backend/docker-compose.test.yml (a Postgres service) and adds a
+# `tests` service running the project's own prestart.sh + tests-start.sh inside
+# a pinned uv / Python 3.12 image, matching .github/workflows/test_backend.yml.
+#
+# Invoke from the repo root with `--project-directory .` so the ./backend
+# volume resolves correctly:
+#   docker compose --project-directory . -f .buildkite/docker-compose.ci.yml up -d db
+#   docker compose --project-directory . -f .buildkite/docker-compose.ci.yml run --rm tests
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: changethis
+      POSTGRES_DB: app
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    image: ghcr.io/astral-sh/uv:python3.12-bookworm
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    environment:
+      # Values mirror backend/.env.example (dummy AI values; AI calls are mocked
+      # in the test suite, so no real credentials are required).
+      ENVIRONMENT: local
+      PROJECT_NAME: FlashNotes
+      SECRET_KEY: fake-key
+      FIRST_SUPERUSER: admin@example.com
+      FIRST_SUPERUSER_PASSWORD: changethis
+      USERS_OPEN_REGISTRATION: "True"
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: changethis
+      AI_MODEL: dummy_model
+      AI_API_KEY: dummy_api_key
+      AI_MAX_USAGE_QUOTA: "30"
+      AI_QUOTA_TIME_RANGE_DAYS: "30"
+    command: bash -c "uv run bash prestart.sh && uv run bash tests-start.sh 'CI coverage'"

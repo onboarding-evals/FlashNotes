@@ -1,0 +1,54 @@
+# Buildkite pipeline for FlashNotes.
+#
+# Mirrors the checks this project already runs on GitHub pull requests:
+#   - Backend lint  (ruff format + ruff check)  -> .github/workflows/lint_backend.yml
+#   - Frontend lint (biome)                      -> .github/workflows/lint_frontend.yml
+#   - Backend tests (pytest against Postgres)    -> .github/workflows/test_backend.yml
+# Plus the frontend build / type-check documented in frontend/package.json
+# ("build": "tsc -p tsconfig.build.json && vite build --mode production").
+#
+# Steps run inside pinned Docker images on Buildkite hosted Linux agents, so the
+# toolchain (uv / Python 3.12, Node 20) matches the project regardless of what is
+# preinstalled on the agent. Every command's failure propagates to the step;
+# nothing is soft-failed or retried.
+
+agents:
+  queue: "linux-large"
+
+steps:
+  - group: ":mag: Lint & build"
+    steps:
+      - label: ":python: backend lint (ruff)"
+        key: "backend-lint"
+        command: |
+          docker run --rm \
+            -v "$$PWD/backend":/app -w /app \
+            ghcr.io/astral-sh/uv:python3.12-bookworm \
+            bash -c "uv run ruff format src --check --diff && uv run ruff check src"
+
+      - label: ":node: frontend lint (biome)"
+        key: "frontend-lint"
+        command: |
+          docker run --rm \
+            -v "$$PWD/frontend":/app -w /app \
+            node:20-bookworm-slim \
+            bash -c "npm install -g pnpm && pnpm install && pnpm exec biome check ./src"
+
+      - label: ":node: frontend build + type-check"
+        key: "frontend-build"
+        command: |
+          docker run --rm \
+            -v "$$PWD/frontend":/app -w /app \
+            node:20-bookworm-slim \
+            bash -c "npm install -g pnpm && pnpm install && pnpm build"
+
+  - label: ":postgres: backend tests (pytest)"
+    key: "backend-tests"
+    command: |
+      set -euo pipefail
+      cleanup() {
+        docker compose --project-directory . -f .buildkite/docker-compose.ci.yml down -v || true
+      }
+      trap cleanup EXIT
+      docker compose --project-directory . -f .buildkite/docker-compose.ci.yml up -d db
+      docker compose --project-directory . -f .buildkite/docker-compose.ci.yml run --rm tests
