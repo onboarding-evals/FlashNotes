@@ -11,6 +11,10 @@
 # toolchain (uv / Python 3.12, Node 20) matches the project regardless of what is
 # preinstalled on the agent. Every command's failure propagates to the step;
 # nothing is soft-failed or retried.
+#
+# pnpm is pinned to v9 to match the committed frontend/pnpm-lock.yaml
+# (lockfileVersion 9.0); pnpm v10+ fails `pnpm install` with
+# ERR_PNPM_IGNORED_BUILDS for this lockfile.
 
 agents:
   queue: "linux-large"
@@ -32,7 +36,7 @@ steps:
           docker run --rm \
             -v "$$PWD/frontend":/app -w /app \
             node:20-bookworm-slim \
-            bash -c "npm install -g pnpm && pnpm install && pnpm exec biome check ./src"
+            bash -c "npm install -g pnpm@9 && pnpm install && pnpm exec biome check ./src"
 
       - label: ":node: frontend build + type-check"
         key: "frontend-build"
@@ -40,7 +44,7 @@ steps:
           docker run --rm \
             -v "$$PWD/frontend":/app -w /app \
             node:20-bookworm-slim \
-            bash -c "npm install -g pnpm && pnpm install && pnpm build"
+            bash -c "npm install -g pnpm@9 && pnpm install && pnpm build"
 
   - label: ":postgres: backend tests (pytest)"
     key: "backend-tests"
