@@ -1,0 +1,63 @@
+steps:
+  - label: ":python: Backend lint"
+    key: backend-lint
+    timeout_in_minutes: 10
+    command: |
+      cd backend
+      uv run ruff format src --check --diff
+      uv run ruff check src
+    plugins:
+      - docker#v5.15.0:
+          image: ghcr.io/astral-sh/uv:python3.12-bookworm
+
+  - label: ":pytest: Backend tests"
+    key: backend-tests
+    timeout_in_minutes: 15
+    command: .buildkite/scripts/backend-tests.sh
+    artifact_paths:
+      - backend/htmlcov/**/*
+
+  - label: ":biome: Frontend lint"
+    key: frontend-lint
+    timeout_in_minutes: 10
+    command: |
+      npm install -g pnpm@10.34.10
+      cd frontend
+      pnpm install --frozen-lockfile
+      pnpm run lint
+    plugins:
+      - docker#v5.15.0:
+          image: node:20-bookworm
+
+  # `pnpm run build` is `tsc -p tsconfig.build.json && vite build`, so a type
+  # error fails this step before the bundle is built.
+  - label: ":typescript: Frontend type check and build"
+    key: frontend-build
+    timeout_in_minutes: 10
+    command: |
+      npm install -g pnpm@10.34.10
+      cd frontend
+      pnpm install --frozen-lockfile
+      pnpm run build
+    plugins:
+      - docker#v5.15.0:
+          image: node:20-bookworm
+
+  # Skipped hooks:
+  # - biome-check: the same command runs in the "Frontend lint" step.
+  # - end-of-file-fixer, trailing-whitespace: they already fail on files in main
+  #   (docker-compose.yml, frontend/Dockerfile,
+  #   docs/how-to-run-github-action-locally.md). Remove them from SKIP once
+  #   those files are fixed.
+  - label: ":pre-commit: Pre-commit hooks"
+    key: pre-commit
+    timeout_in_minutes: 10
+    command: |
+      git config --global --add safe.directory /workdir
+      uvx pre-commit@4.2.0 run --all-files --show-diff-on-failure
+    plugins:
+      - docker#v5.15.0:
+          image: ghcr.io/astral-sh/uv:python3.12-bookworm
+          workdir: /workdir
+          environment:
+            - SKIP=biome-check,end-of-file-fixer,trailing-whitespace
